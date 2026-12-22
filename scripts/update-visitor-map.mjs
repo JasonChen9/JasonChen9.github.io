@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
 const sourceUrl = process.env.POSTHOG_SHARED_INSIGHT_URL;
 const outputPath = process.env.VISITOR_MAP_OUTPUT || "assets/data/visitor-map.json";
@@ -21,7 +22,7 @@ if (!refreshUrl.pathname.endsWith(".json")) {
 
 refreshUrl.searchParams.set("refresh", "force_blocking");
 
-async function fetchVisitorMap() {
+async function fetchInsight() {
   const response = await fetch(refreshUrl, {
     headers: { Accept: "application/json" },
     signal: AbortSignal.timeout(30000),
@@ -42,12 +43,29 @@ async function fetchVisitorMap() {
   }
 
   const insight = payload?.insight || payload?.data?.insight;
-  const rows = insight?.result;
-
   if (insight?.query_status?.error) {
     throw new Error("PostHog query failed");
   }
+  return insight;
+}
 
+async function fetchVisitorMap() {
+  const startedAt = Date.now();
+  let insight = await fetchInsight();
+  const firstRefresh = Date.parse(insight?.last_refresh || "");
+
+  // A shared insight can return the previous snapshot while starting a refresh.
+  if (!Number.isFinite(firstRefresh) || firstRefresh < startedAt - 60_000) {
+    console.log("Waiting 5 seconds for PostHog to refresh the shared insight.");
+    await sleep(5000);
+    const retry = await fetchInsight().catch(() => null);
+    const retryRefresh = Date.parse(retry?.last_refresh || "");
+    if (Number.isFinite(retryRefresh) && (!Number.isFinite(firstRefresh) || retryRefresh > firstRefresh)) {
+      insight = retry;
+    }
+  }
+
+  const rows = insight?.result;
   const lastRefresh = Date.parse(insight?.last_refresh || "");
 
   if (!Number.isFinite(lastRefresh)) {
@@ -98,6 +116,7 @@ async function fetchVisitorMap() {
   }
 
   const totalPageviews = Object.values(countries).reduce((sum, count) => sum + count, 0);
+  console.log(`Using PostHog visitor data from ${new Date(lastRefresh).toISOString()}.`);
   return { updated_at: insight.last_refresh, total_pageviews: totalPageviews, countries };
 }
 
