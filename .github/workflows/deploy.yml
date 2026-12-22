@@ -11,6 +11,7 @@ on:
       - "**.bib"
       - "**.html"
       - "**.js"
+      - "scripts/update-visitor-map.mjs"
       - "**.liquid"
       - "**/*.md"
       - "**.yml"
@@ -42,6 +43,7 @@ on:
       - "**.bib"
       - "**.html"
       - "**.js"
+      - "scripts/update-visitor-map.mjs"
       - "**.liquid"
       - "**/*.md"
       - "**.yml"
@@ -96,6 +98,7 @@ jobs:
         if: github.event_name != 'pull_request'
         env:
           POSTHOG_SHARED_INSIGHT_URL: ${{ secrets.POSTHOG_SHARED_INSIGHT_URL }}
+          VISITOR_MAP_FALLBACK_URL: https://raw.githubusercontent.com/${{ github.repository }}/gh-pages/assets/data/visitor-map.json
         run: node scripts/update-visitor-map.mjs
       - name: Install JS deps 📦
         run: npm ci
